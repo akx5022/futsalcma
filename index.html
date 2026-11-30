@@ -186,6 +186,9 @@
     .ranking-barra i { display: block; height: 100%; background: var(--ac); border-radius: 2px; }
     .ranking-valor { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
     .hist { background: var(--s2); border: 1px solid var(--ln); border-radius: var(--r-card); padding: 14px; margin-bottom: 10px; }
+    .mes-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .mes-nav b { font-size: 0.95rem; text-transform: capitalize; }
+    .mes-nav .btn-icone:disabled { opacity: .25; }
     .hist-data { font-size: 0.7rem; letter-spacing: .14em; text-transform: uppercase; color: var(--ac); font-weight: 700; margin-bottom: 4px; }
 
     /* ===================== PAGANTES / COBRANÇA ===================== */
@@ -374,6 +377,17 @@
         <div class="stat"><small>Artilheiro da pelada</small><div class="stat-valor" id="topArtilheiro">—</div></div>
         <div class="rotulo">Artilharia <span>zera a cada pelada</span></div><ul class="ranking" id="rankingArtilhariaList"></ul>
         <button class="btn-whats btn-bloco" style="margin-top:14px;" onclick="enviarArtilharia()"><span data-icone="message" data-tam="16"></span>Enviar artilharia (WhatsApp)</button>
+
+        <div class="rotulo" style="margin-top:28px">Ranking do mês <span id="mesQtdPeladas"></span></div>
+        <div class="mes-nav">
+          <button class="btn-icone" onclick="mudarMesRelatorio(-1)" aria-label="Mês anterior"><span data-icone="chevron-left"></span></button>
+          <b id="mesRelatorioNome"></b>
+          <button class="btn-icone" id="btnMesSeguinte" onclick="mudarMesRelatorio(1)" aria-label="Próximo mês"><span data-icone="chevron-right"></span></button>
+        </div>
+        <ul class="ranking" id="rankingMesList"></ul>
+        <div class="rotulo">Artilheiro de cada pelada</div>
+        <div id="artilheiroPorPelada"></div>
+        <button class="btn-whats btn-bloco" style="margin-top:14px;" onclick="enviarRankingMes()"><span data-icone="message" data-tam="16"></span>Enviar ranking do mês (WhatsApp)</button>
       </div>
 
       <!-- Histórico -->
@@ -561,7 +575,9 @@
       'trash': '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2"/>',
       'message': '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
       'shuffle': '<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.97a4 4 0 0 0 3.3-1.7l5.45-7.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.97a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.04a4 4 0 0 1-3.3-1.8l-.36-.45"/>',
-      'bell-off': '<path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/>'
+      'chevron-left': '<path d="m15 18-6-6 6-6"/>',
+      'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+      'bell-off':'<path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/>'
     };
 
     function icone(nome, tamanho = 18) {
@@ -1008,6 +1024,7 @@
         } else {
           await sb.from('pelada_historico').insert({ resumo });
         }
+        delete cacheMes[mesAtualISO()]; // a pelada arquivada entra no ranking do mês
       } catch (e) {
         console.warn('Falha ao arquivar pelada:', e);
       }
@@ -1209,7 +1226,7 @@
 
     const ABAS = {
       pagantes:  { botao: 'tabPagantesBtn',  view: 'abaPagantesView',  carregar: () => { atualizarListaPagantesUI(); atualizarMensalistasUI(); } },
-      relatorio: { botao: 'tabRelatorioBtn', view: 'abaRelatorioView', carregar: () => atualizarRelatorioUI() },
+      relatorio: { botao: 'tabRelatorioBtn', view: 'abaRelatorioView', carregar: () => { atualizarRelatorioUI(); carregarMesRelatorio(true); } },
       historico: { botao: 'tabHistoricoBtn', view: 'abaHistoricoView', carregar: () => carregarHistorico() },
       cobranca:  { botao: 'tabCobrancaBtn',  view: 'abaCobrancaView',  carregar: () => carregarCobranca() },
       pix:       { botao: 'tabPixBtn',       view: 'abaPixView',       carregar: () => {} },
@@ -1536,6 +1553,102 @@
         ? `${art[0]} <em>· ${plural(golsJogadores[art[0]], 'gol', 'gols')}</em>`
         : 'Sem gols ainda';
       document.getElementById('rankingArtilhariaList').innerHTML = renderRanking(golsJogadores, art);
+      renderRelatorioMes();
+    }
+
+    // ----- Ranking do mês: peladas arquivadas no mês (Supabase) + a de hoje, se já tem gol -----
+    let mesRelatorio = null;   // 'AAAA-MM'; null = mês atual
+    const cacheMes = {};       // 'AAAA-MM' -> [{ data, id, gols }] (busca 1x; recarrega ao abrir o Relatório)
+    function mesAtualISO() { return dataLocalISO().slice(0, 7); }
+    function mesSomado(mes, delta) {
+      const [a, m] = mes.split('-').map(Number);
+      const d = new Date(a, m - 1 + delta, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+    function nomeMes(mes) {
+      const [a, m] = mes.split('-').map(Number);
+      return new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    }
+    function mudarMesRelatorio(delta) {
+      const novo = mesSomado(mesRelatorio || mesAtualISO(), delta);
+      if (novo > mesAtualISO()) return;
+      mesRelatorio = novo;
+      renderRelatorioMes();
+      carregarMesRelatorio(false);
+    }
+    const carregandoMes = {};
+    async function carregarMesRelatorio(forcar) {
+      const mes = mesRelatorio || mesAtualISO();
+      if (!sb || carregandoMes[mes] || (!forcar && cacheMes[mes])) return;
+      carregandoMes[mes] = true;
+      try {
+        const { data, error } = await sb.from('pelada_historico')
+          .select('id, data, resumo')
+          .gte('data', mes + '-01')
+          .lt('data', mesSomado(mes, 1) + '-01');
+        if (error) throw error;
+        cacheMes[mes] = (data || []).map(h => ({ data: String(h.data).slice(0, 10), id: h.id || 0, gols: (h.resumo && h.resumo.golsJogadores) || {} }));
+      } catch (e) {
+        console.warn('Falha ao carregar o ranking do mês:', e);
+        if (!cacheMes[mes]) cacheMes[mes] = 'erro';
+      } finally { delete carregandoMes[mes]; }
+      if ((mesRelatorio || mesAtualISO()) === mes) renderRelatorioMes();
+    }
+    function peladasDoMes(mes) {
+      const arquivadas = Array.isArray(cacheMes[mes]) ? cacheMes[mes] : [];
+      const lista = arquivadas.map(p => Object.assign({ atual: false }, p));
+      if (mes === mesAtualISO() && ordenarPorValor(golsJogadores).length) {
+        lista.push({ data: dataLocalISO(), id: Infinity, gols: golsJogadores, atual: true });
+      }
+      return lista.sort((a, b) => a.data.localeCompare(b.data) || a.id - b.id);
+    }
+    function golsSomados(peladas) {
+      const t = {};
+      peladas.forEach(p => Object.keys(p.gols).forEach(n => { if (p.gols[n] > 0) t[n] = (t[n] || 0) + p.gols[n]; }));
+      return t;
+    }
+    // Artilheiro(s) de uma pelada — empate mostra todos
+    function artilheirosDe(gols) {
+      const art = ordenarPorValor(gols);
+      if (!art.length) return null;
+      const max = gols[art[0]];
+      return { nomes: art.filter(n => gols[n] === max), gols: max };
+    }
+    function diaMes(iso) { return iso.split('-').reverse().slice(0, 2).join('/'); }
+    function renderRelatorioMes() {
+      const mes = mesRelatorio || mesAtualISO();
+      const peladas = peladasDoMes(mes);
+      const total = golsSomados(peladas);
+      document.getElementById('mesRelatorioNome').textContent = nomeMes(mes);
+      document.getElementById('btnMesSeguinte').disabled = mes >= mesAtualISO();
+      document.getElementById('mesQtdPeladas').textContent = plural(peladas.length, 'pelada', 'peladas');
+      if (cacheMes[mes] === undefined) carregarMesRelatorio(false); // ainda não buscou este mês
+      const aviso = cacheMes[mes] === 'erro' ? '<p class="vazio" style="color:var(--dg)">Erro ao carregar as peladas do mês.</p>'
+        : (cacheMes[mes] === undefined && sb ? '<p class="vazio">Carregando...</p>' : '');
+      document.getElementById('rankingMesList').innerHTML = aviso || renderRanking(total, ordenarPorValor(total));
+      document.getElementById('artilheiroPorPelada').innerHTML = aviso || (peladas.length
+        ? peladas.slice().reverse().map(p => {
+            const a = artilheirosDe(p.gols);
+            return `<div class="ranking-item"><span style="color:var(--mu)">${diaMes(p.data)}${p.atual ? ' · hoje' : ''}</span><strong>${a ? `${a.nomes.join(', ')} (${plural(a.gols, 'gol', 'gols')})` : '—'}</strong></div>`;
+          }).join('')
+        : '<p class="vazio">Nenhuma pelada neste mês.</p>');
+    }
+    function enviarRankingMes() {
+      const mes = mesRelatorio || mesAtualISO();
+      const peladas = peladasDoMes(mes);
+      const total = golsSomados(peladas);
+      const art = ordenarPorValor(total);
+      if (!art.length) return alert('Ninguém fez gol neste mês ainda.');
+      const medalhas = ['🥇', '🥈', '🥉'];
+      let msg = '⚽ *Futebol de Segunda da Sal CMA*\n\n';
+      msg += `🏆 *Artilharia de ${nomeMes(mes)}* (${plural(peladas.length, 'pelada', 'peladas')}):\n`;
+      art.forEach((n, i) => { msg += `${medalhas[i] || `${i + 1}.`} ${n} — ${plural(total[n], 'gol', 'gols')}\n`; });
+      msg += `\n⚽ *Artilheiro de cada pelada:*\n`;
+      peladas.forEach(p => {
+        const a = artilheirosDe(p.gols);
+        msg += `${diaMes(p.data)} — ${a ? `${a.nomes.join(', ')} (${plural(a.gols, 'gol', 'gols')})` : 'sem gols'}\n`;
+      });
+      window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
     }
 
     // --------------------------------
