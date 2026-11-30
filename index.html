@@ -2324,7 +2324,7 @@
       golsJogadores[nome] = (golsJogadores[nome] || 0) + 1;
       golsPartida[nome] = (golsPartida[nome] || 0) + 1;
 
-      const evGol = { tipo: 'gol', titulo: 'GOL!', sub: `${nome} · ${nomeTime(times[indexTime].id)} · ${golsA} × ${golsB}`, cor: '#c6ff00' };
+      const evGol = { tipo: 'gol', titulo: 'GOL!', sub: `${nome} · ${nomeTime(times[indexTime].id)} · ${golsA} × ${golsB}`, cor: CORES[corDoTime(times[indexTime].id)].dot }; // comemoração na cor do time que marcou
 
       // 2 gols encerra a partida automaticamente (nos dois modos: 7 min ou 10 min)
       if (golsA >= GOLS_PARA_VENCER || golsB >= GOLS_PARA_VENCER) {
