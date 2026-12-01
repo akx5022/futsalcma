@@ -2422,10 +2422,10 @@
         raiz.querySelectorAll('.jogador').forEach(li => {
           const nome = (li.dataset.chave || '').slice(2);
           const selo = li.querySelector('.selo-gol');
-          if (selo && (golsPartida[nome] || 0) > (golsPartidaAnterior[nome] || 0)) selo.classList.add('pop');
+          if (selo && (golsJogadores[nome] || 0) > (golsPartidaAnterior[nome] || 0)) selo.classList.add('pop');
         });
       }
-      golsPartidaAnterior = { ...golsPartida };
+      golsPartidaAnterior = { ...golsJogadores }; // (guarda os gols da pelada, que é o que o selo mostra)
     }
 
     function atualizarTela() {
@@ -2483,7 +2483,8 @@
       const emQuadra = times.length >= 2 && indexTime < 2;
       let html = '<ul class="jogadores">';
       times[indexTime].jogadores.forEach((jogador, indexJogador) => {
-        const g = emQuadra ? (golsPartida[jogador] || 0) : 0;
+        // Selo = gols do jogador na pelada inteira (em quadra ou na fila; zera na nova pelada)
+        const g = golsJogadores[jogador] || 0;
         html += `
           <li class="jogador" data-chave="j:${jogador}">
             <span class="jogador-nome">${jogador}${g > 0 ? ` <span class="selo-gol" data-gols="${g}">⚽ ${g}</span>` : ''}</span>
