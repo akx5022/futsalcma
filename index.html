@@ -988,6 +988,10 @@
       }
     }
 
+    // Histórico "zerado" em 01/12/2026: as peladas antigas continuam no banco, mas o app ignora
+    // tudo antes desta data (Histórico, Cobrança, ranking do mês e artilheiro de cada pelada).
+    const HISTORICO_DESDE = '2026-12-01';
+
     function dataLocalISO() {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -1010,6 +1014,7 @@
       try {
         const { data: ultima } = await sb.from('pelada_historico')
           .select('id, data')
+          .gte('data', HISTORICO_DESDE)
           .order('data', { ascending: false })
           .order('id', { ascending: false })
           .limit(1);
@@ -1041,6 +1046,7 @@
       try {
         const { data, error } = await sb.from('pelada_historico')
           .select('id, data, resumo')
+          .gte('data', HISTORICO_DESDE)
           .order('data', { ascending: false })
           .order('id', { ascending: false })
           .limit(2); // só as duas últimas
@@ -1097,6 +1103,7 @@
           const limite = peladas.length > 0 ? 1 : 2; // pelada atual + a última
           const { data, error } = await sb.from('pelada_historico')
             .select('id, data, resumo')
+            .gte('data', HISTORICO_DESDE)
             .order('data', { ascending: false })
             .order('id', { ascending: false })
             .limit(limite);
@@ -1584,7 +1591,7 @@
       try {
         const { data, error } = await sb.from('pelada_historico')
           .select('id, data, resumo')
-          .gte('data', mes + '-01')
+          .gte('data', (mes + '-01') > HISTORICO_DESDE ? mes + '-01' : HISTORICO_DESDE)
           .lt('data', mesSomado(mes, 1) + '-01');
         if (error) throw error;
         cacheMes[mes] = (data || []).map(h => ({ data: String(h.data).slice(0, 10), id: h.id || 0, gols: (h.resumo && h.resumo.golsJogadores) || {} }));
